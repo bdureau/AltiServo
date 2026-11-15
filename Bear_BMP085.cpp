@@ -1,3 +1,12 @@
+/*
+  File        : Bear_BMP085.cpp
+  Project     : AltiServo - Rocket servo altimeter
+  Version     : 1.7 (bug fix release)
+  Maintainer  : Boris du Reau
+  Description : Driver for the BMP085 / BMP180 pressure and temperature
+                sensor (I2C), derived from the Adafruit BMP085 library.
+                The original Adafruit license notice is kept below.
+*/
 /*************************************************** 
   This is a library for the BMP085 Barometric Pressure & Temp Sensor
 

@@ -1,17 +1,29 @@
+/*
+  File        : config.cpp
+  Project     : AltiServo - Rocket servo altimeter
+  Version     : 1.7 (bug fix release)
+  Author      : Boris du Reau
+  Copyright   : Boris du Reau 2012-2026
+  Description : Altimeter configuration management: default values, read and
+                write of the configuration in the internal EEPROM, parsing of
+                the configuration commands sent by the Android console and
+                transmission of the configuration frame. Also provides the
+                checksum helpers and the framed serial message writer.
+*/
 #include "config.h"
 
-//pyro out 1
+// servo output 1
 const int pyroOut1 = 9;
-//pyro out 2
+// servo output 2
 const int pyroOut2 = 10;
-//pyro out 3
+// servo output 3
 const int pyroOut3 = 5;
-//pyro out 4
+// servo output 4
 const int pyroOut4 = 6;
 
 ConfigStruct config;
 //================================================================
-// read and write in the microcontroler eeprom
+// Read and write in the microcontroller EEPROM
 //================================================================
 void defaultConfig()
 {
@@ -29,7 +41,7 @@ void defaultConfig()
   //config.separationVelocity = 10;
   config.nbrOfMeasuresForApogee = 5;
   config.endRecordAltitude = 3; // stop recording when landing define under which altitude we are not recording
-  config.recordTemperature = 0; //decide if we want to record temperature
+  config.telemetryType = 0; //telemetry module type 0 is fast, 1 is average, 2 is slow
   config.superSonicDelay = 0;
   config.connectionSpeed = 38400;
   config.altimeterResolution = 0; //0 to 4 ie: from low resolution to high
@@ -39,7 +51,7 @@ void defaultConfig()
   config.outPut4Delay = 0;
   config.liftOffAltitude = 10;
   config.batteryType = 0; // 0= Unknown, 1= "2S (7.4 Volts)", 2 = "9 Volts",3 = "3S (11.1 Volts)
-  config.recordingTimeout = 120;
+  config.recordingTimeout = 120; // seconds, 0 disables the flight loop safety timeout
   config.reserved1 = 0;
   config.reserved2 = 0;
   config.servoOnOff = 0;
@@ -55,7 +67,7 @@ void defaultConfig()
   config.cksum = CheckSumConf(config);
 }
 boolean readAltiConfig() {
-  //set the config to default values so that if any have not been configured we can use the default ones
+  // set the config to default values so that if any have not been configured we can use the default ones
   defaultConfig();
   int i;
   for ( i = 0; i < sizeof(config); i++ ) {
@@ -86,14 +98,15 @@ bool writeAltiConfigV2( char *p ) {
 
   while ((str = strtok_r(p, ",", &p)) != NULL) // delimiter is the comma
   {
-    //SerialCom.println(str);
-    if (i == 1) {
-      command = atoi(str);
+    if (i == 1 || i == 2) {
+      // never write past the end of msg, reject the command instead
+      if (strlen(msg) + strlen(str) >= sizeof(msg))
+        return false;
       strcat(msg, str);
-    }
-    if (i == 2) {
-      commandVal =  atol(str);
-      strcat(msg, str);
+      if (i == 1)
+        command = atoi(str);
+      else
+        commandVal = atol(str);
     }
     if (i == 3) {
       strChk  =  atoi(str);
@@ -101,10 +114,10 @@ bool writeAltiConfigV2( char *p ) {
     i++;
 
   }
-  //we have a partial config
+  // we have a partial config
   if (i < 4)
     return false;
-  //checksum is ivalid ?
+  // is the checksum invalid?
   if (msgChk(msg, sizeof(msg)) != strChk)
     return false;
 
@@ -150,7 +163,7 @@ bool writeAltiConfigV2( char *p ) {
       config.endRecordAltitude = (int) commandVal;
       break;
     case 14:
-      config.recordTemperature = (int) commandVal;
+      config.telemetryType = (int) commandVal;
       break;
     case 15:
       config.superSonicDelay = (int) commandVal;
@@ -234,130 +247,65 @@ void writeConfigStruc()
   }
 }
 
+/*
+  Send the configuration to the console:
+  $alticonfig,<fields>,<checksum>;
+  The frame is streamed to the serial port (no 150 bytes buffer that could
+  overflow when the fields hold large values).
+*/
 void printAltiConfig()
 {
-  char altiConfig[150] = "";
-  char temp[10] = "";
   bool ret = readAltiConfig();
   if (!ret)
     SerialCom.print(F("invalid conf"));
 
-  strcat(altiConfig, "alticonfig,");
-  //Unit
-  sprintf(temp, "%i,", config.unit);
-  strcat(altiConfig, temp);
-  //beepingMode
-  sprintf(temp, "%i,", config.beepingMode);
-  strcat(altiConfig, temp);
-  //output1
-  sprintf(temp, "%i,", config.outPut1);
-  strcat(altiConfig, temp);
-  //output2
-  sprintf(temp, "%i,", config.outPut2);
-  strcat(altiConfig, temp);
-  //output3
-  sprintf(temp, "%i,", config.outPut3);
-  strcat(altiConfig, temp);
-  //supersonicYesNo
-  sprintf(temp, "%i,", config.superSonicYesNo);
-  strcat(altiConfig, temp);
-  //mainAltitude
-  sprintf(temp, "%i,", config.mainAltitude);
-  strcat(altiConfig, temp);
-  //AltimeterName
-  strcat(altiConfig, BOARD_FIRMWARE);
-  strcat(altiConfig, ",");
-  //alti major version
-  sprintf(temp, "%i,", MAJOR_VERSION);
-  strcat(altiConfig, temp);
-  //alti minor version
-  sprintf(temp, "%i,", MINOR_VERSION);
-  strcat(altiConfig, temp);
-  //output1 delay
-  sprintf(temp, "%i,", config.outPut1Delay);
-  strcat(altiConfig, temp);
-  //output2 delay
-  sprintf(temp, "%i,", config.outPut2Delay);
-  strcat(altiConfig, temp);
-  //output3 delay
-  sprintf(temp, "%i,", config.outPut3Delay);
-  strcat(altiConfig, temp);
-  //Beeping frequency
-  sprintf(temp, "%i,", config.beepingFrequency);
-  strcat(altiConfig, temp);
-  sprintf(temp, "%i,", config.nbrOfMeasuresForApogee);
-  strcat(altiConfig, temp);
-  sprintf(temp, "%i,", config.endRecordAltitude);
-  strcat(altiConfig, temp);
-  //unused but keep it for compatibility with the other alti
-  sprintf(temp, "%i,", config.recordTemperature);
-  strcat(altiConfig, temp);
-  sprintf(temp, "%i,", config.superSonicDelay);
-  strcat(altiConfig, temp);
-  sprintf(temp, "%ld,", config.connectionSpeed);
-  strcat(altiConfig, temp);
-  sprintf(temp, "%i,", config.altimeterResolution);
-  strcat(altiConfig, temp);
-  //unused but keep it for compatibility with the other alti
-  sprintf(temp, "%i,", config.eepromSize);
-  strcat(altiConfig, temp);
-  //unused but keep it for compatibility with the other alti
-  sprintf(temp, "%i,", config.noContinuity);
-  strcat(altiConfig, temp);
-  //output4
-  sprintf(temp, "%i,", config.outPut4);
-  strcat(altiConfig, temp);
-  //output4 delay
-  sprintf(temp, "%i,", config.outPut4Delay);
-  strcat(altiConfig, temp);
-  //Lift off altitude
-  sprintf(temp, "%i,", config.liftOffAltitude);
-  strcat(altiConfig, temp);
-  //Battery type
-  sprintf(temp, "%i,", config.batteryType);
-  strcat(altiConfig, temp);
-  //Recording timeout (not used)
-  sprintf(temp, "%i,", config.recordingTimeout);
-  strcat(altiConfig, temp);
-  sprintf(temp, "%i,", config.reserved1);// for future use
-  strcat(altiConfig, temp);
-  sprintf(temp, "%i,", config.reserved2);// for future use
-  strcat(altiConfig, temp);
-  sprintf(temp, "%i,", config.servoOnOff);// use servo has a switch
-  strcat(altiConfig, temp);
-  //servo1OnPos
-  sprintf(temp, "%i,", config.servo1OnPos);
-  strcat(altiConfig, temp);
-  //servo2OnPos
-  sprintf(temp, "%i,", config.servo2OnPos);
-  strcat(altiConfig, temp);
-  //servo3OnPos
-  sprintf(temp, "%i,", config.servo3OnPos);
-  strcat(altiConfig, temp);
-  //servo4OnPos
-  sprintf(temp, "%i,", config.servo4OnPos);
-  strcat(altiConfig, temp);
-  //servo1OffPos
-  sprintf(temp, "%i,", config.servo1OffPos);
-  strcat(altiConfig, temp);
-  //servo2OffPos
-  sprintf(temp, "%i,", config.servo2OffPos);
-  strcat(altiConfig, temp);
-  //servo3OffPos
-  sprintf(temp, "%i,", config.servo3OffPos);
-  strcat(altiConfig, temp);
-  sprintf(temp, "%i,", config.servo4OffPos);
-  strcat(altiConfig, temp);
-  //leave the servo on after it has been triggered
-  sprintf(temp, "%i,", config.servoStayOn);
-  strcat(altiConfig, temp);
-  unsigned int chk = 0;
-  chk = msgChk( altiConfig, sizeof(altiConfig) );
-  sprintf(temp, "%i;\n", chk);
-  strcat(altiConfig, temp);
-
-  SerialCom.print("$");
-  SerialCom.print(altiConfig);
+  frameBegin();
+  framePrint(F("alticonfig,"));
+  framePrintField(config.unit);
+  framePrintField(config.beepingMode);
+  framePrintField(config.outPut1);
+  framePrintField(config.outPut2);
+  framePrintField(config.outPut3);
+  framePrintField(config.superSonicYesNo);
+  framePrintField(config.mainAltitude);
+  // altimeter name
+  framePrint(F(BOARD_FIRMWARE ","));
+  framePrintField(MAJOR_VERSION);
+  framePrintField(MINOR_VERSION);
+  framePrintField(config.outPut1Delay);
+  framePrintField(config.outPut2Delay);
+  framePrintField(config.outPut3Delay);
+  framePrintField(config.beepingFrequency);
+  framePrintField(config.nbrOfMeasuresForApogee);
+  framePrintField(config.endRecordAltitude);
+  // unused but kept for compatibility with the other altimeters
+  framePrintField(config.telemetryType);
+  framePrintField(config.superSonicDelay);
+  framePrintField(config.connectionSpeed);
+  framePrintField(config.altimeterResolution);
+  // unused but kept for compatibility with the other altimeters
+  framePrintField(config.eepromSize);
+  // unused but kept for compatibility with the other altimeters
+  framePrintField(config.noContinuity);
+  framePrintField(config.outPut4);
+  framePrintField(config.outPut4Delay);
+  framePrintField(config.liftOffAltitude);
+  framePrintField(config.batteryType);
+  framePrintField(config.recordingTimeout);
+  framePrintField(config.reserved1);   // for future use
+  framePrintField(config.reserved2);   // for future use
+  framePrintField(config.servoOnOff);  // use the servo as a switch
+  framePrintField(config.servo1OnPos);
+  framePrintField(config.servo2OnPos);
+  framePrintField(config.servo3OnPos);
+  framePrintField(config.servo4OnPos);
+  framePrintField(config.servo1OffPos);
+  framePrintField(config.servo2OffPos);
+  framePrintField(config.servo3OffPos);
+  framePrintField(config.servo4OffPos);
+  // leave the servo on after it has been triggered
+  framePrintField(config.servoStayOn);
+  frameEnd();
 }
 bool CheckValideBaudRate(long baudRate)
 {
@@ -405,4 +353,53 @@ unsigned int msgChk( char * buffer, long length ) {
   for ( index = 0L, checksum = 0; index < length; checksum += (unsigned int) buffer[index++] );
   return (unsigned int) ( checksum % 256 );
 
+}
+
+/*
+  Framed serial message writer.
+  A frame is "$" + payload + checksum + ";\n" where checksum is the sum of the
+  payload characters modulo 256 (same algorithm as msgChk()).
+*/
+static unsigned int frameChk = 0;
+
+void frameBegin()
+{
+  frameChk = 0;
+  SerialCom.print('$');
+}
+
+void framePrint(const char *str)
+{
+  while (*str) {
+    frameChk += (unsigned int) *str;
+    SerialCom.write(*str++);
+  }
+}
+
+void framePrint(const __FlashStringHelper *str)
+{
+  const char *p = (const char *) str;
+  char c;
+  while ((c = pgm_read_byte(p++)) != 0) {
+    frameChk += (unsigned int) c;
+    SerialCom.write(c);
+  }
+}
+
+// Print a numeric value followed by a comma
+void framePrintField(long value)
+{
+  char temp[13];
+  ltoa(value, temp, 10);
+  framePrint(temp);
+  framePrint(",");
+}
+
+// Print the checksum and terminate the frame
+void frameEnd()
+{
+  char temp[6];
+  utoa(frameChk % 256, temp, 10);
+  SerialCom.print(temp);
+  SerialCom.print(F(";\n"));
 }

@@ -1,11 +1,16 @@
-//================================================================
-// beeping functions
-//================================================================
+/*
+  File        : beepfunc.cpp
+  Project     : AltiServo - Rocket servo altimeter
+  Version     : 1.7 (bug fix release)
+  Author      : Boris du Reau
+  Copyright   : Boris du Reau 2012-2026
+  Description : Buzzer functions: firmware version beeping and reporting of
+                the apogee / main altitudes with long and short beeps.
+                beepAltitudeNew() is based on code written by Leo Nutz.
+*/
 #include "beepfunc.h"
 
 boolean noContinuity = false;
-//Our drogue has been ejected i.e: apogee has been detected
-//boolean apogeeHasFired = false;
 
 boolean NoBeep = false;
 
@@ -22,9 +27,8 @@ void beepAltitude(long altitude)
   int i;
   int nbrLongBeep = 0;
   int nbrShortBeep = 0;
-  // this is the last thing that I need to write, some code to beep the altitude
-  //altitude is in meters
-  //find how many digits
+  // beep the altitude: one long beep per hundred, one short beep per ten
+  // find how many digits
   if (altitude > 99)
   {
     // 1 long beep per hundred meter
@@ -100,7 +104,7 @@ void beepAltiVersion (int majorNbr, int minorNbr)
   }
 }
 //================================================================
-// The following is some Code written by Leo Nutz and modified so that it works
+// The following is some code written by Leo Nutz and modified so that it works
 // Output the maximum achieved altitude (apogee) via flashing LED / Buzzer
 //================================================================
 
@@ -134,11 +138,16 @@ void shortBeepRepeat( int digit ) {
 
 void beepAltitudeNew( long value)
 {
-  char Apogee_String[5];                        // Create an array with a buffer of 5 digits
+  // Buffer large enough for any unsigned long (10 digits) + '\0'.
+  // The former 5 bytes buffer overflowed for altitudes >= 10000 (feet).
+  char Apogee_String[11];
 
-  ultoa(value, Apogee_String, 10);              // Convert unsigned long to string array, radix 10 for decimal
+  // a negative altitude cannot be beeped, report 0
+  if (value < 0)
+    value = 0;
 
-  //sprintf(Apogee_String,"%l", value);
+  ultoa((unsigned long) value, Apogee_String, 10); // radix 10 for decimal
+
   uint8_t length = strlen(Apogee_String);       // Get string length
 
   delay(3000);                                  // Pause for 3 seconds
@@ -148,14 +157,10 @@ void beepAltitudeNew( long value)
     delay(1000);                                // Pause 1 second for every digit output
 
     uint8_t digit = (Apogee_String[i] - '0');   // Convert ASCI to actual numerical digit
+    // a zero digit is reported as 10 short beeps
     if ( digit == 0 ) {
       digit = 10;
     }
-    if ( digit == 0 ) {
-      longBeepRepeat(1);
-    }
-    else {
-      shortBeepRepeat(digit);
-    }
+    shortBeepRepeat(digit);
   }
 }
