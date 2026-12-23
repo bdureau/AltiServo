@@ -29,3 +29,7 @@ You will need to use a USB/TTL adapter to connect the altimeter to your computer
 # Hardware
 You can either build the AltiServo board as a kit or use an Arduino Uno/Nano/pro and make a shield. You can also use 2 different type of pressure sensors: BMP085, BMP180 . 
 The ATMega 328 has 4 servo output.
+
+## Website
+
+Documentation and more information about my altimeters and my rocketry projects: [Bear Altimeters](https://bear.altimeter.bdureau.com/)
